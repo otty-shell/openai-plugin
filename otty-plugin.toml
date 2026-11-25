@@ -3,7 +3,7 @@
 [plugin]
 id = "openai"
 name = "OpenAI"
-version = "0.0.1"
+version = "0.0.2"
 description = "Codex, ChatGPT and OpenAI accounts in OTTY."
 repository = "https://github.com/otty-shell/openai-plugin"
 license = "Apache-2.0"
@@ -24,6 +24,24 @@ tested_version = "0.169.0"
 [agents.agent.install]
 command = ["sh", "-c", "curl -fsSL https://chatgpt.com/codex/install.sh | sh"]
 page = "https://github.com/openai/codex"
+
+# The commands the part returns, which OTTY starts in a terminal tab the
+# user sees, and refuses any other: `codex` for a new session, `codex
+# resume <session>` to continue one, and `codex login` in the need of a
+# profile nobody is logged in with or whose login expired. In a profile
+# outside the default folder each sets `CODEX_HOME` to its folder. `*` is
+# any one word.
+[[agents.agent.starts]]
+args = []
+env = ["CODEX_HOME"]
+
+[[agents.agent.starts]]
+args = ["resume", "*"]
+env = ["CODEX_HOME"]
+
+[[agents.agent.starts]]
+args = ["login"]
+env = ["CODEX_HOME"]
 
 # Apply only while a function of this part runs. `CODEX_HOME` moves the
 # default config folder.
@@ -76,6 +94,16 @@ http = ["chatgpt.com", "api.openai.com"]
 [[agents.provider.permissions.run]]
 program = "codex"
 args = ["-s", "read-only", "-a", "never", "app-server"]
+
+# The command the part returns, which OTTY starts in a terminal tab the
+# user sees, and refuses any other: Add account → "Log in with Codex" and
+# the need of an expired or refused login run `codex login` with
+# `CODEX_HOME` set to the folder of the login. The part has no program of
+# its own, so the rule names `codex`.
+[[agents.provider.starts]]
+program = "codex"
+args = ["login"]
+env = ["CODEX_HOME"]
 
 # The Codex profiles whose logins the part reads to find its accounts.
 # OTTY gives the part the folders of those profiles, wherever they are,

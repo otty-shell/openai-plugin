@@ -3,7 +3,7 @@
 [plugin]
 id = "openai"
 name = "OpenAI"
-version = "0.0.2"
+version = "0.0.3"
 description = "Codex, ChatGPT and OpenAI accounts in OTTY."
 repository = "https://github.com/otty-shell/openai-plugin"
 license = "Apache-2.0"
@@ -85,6 +85,9 @@ plan_usage_page = "https://chatgpt.com/codex/settings/usage"
 # part are refused then, but for what `logins` below lists inside the
 # folders of the call.
 [agents.provider.permissions]
+# The only prefix the part compares a key with, without reading it: an
+# Admin key starts with `sk-admin-`. OTTY refuses any other.
+key_prefixes = ["sk-admin-"]
 http = ["chatgpt.com", "api.openai.com"]
 
 # Talked to line by line for the limits of a ChatGPT login, in a Codex

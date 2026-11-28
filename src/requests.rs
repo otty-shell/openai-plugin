@@ -10,7 +10,7 @@ use serde_json::Value;
 /// key, any other status is a failure and an answer that is not JSON
 /// unexpected. The error never holds what the answer said.
 pub(crate) fn json_answer(
-    request: &Request<'_>,
+    request: &Request,
     url: &str,
     refused: impl FnOnce() -> ReadError,
 ) -> Result<Value, ReadError> {

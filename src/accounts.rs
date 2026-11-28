@@ -2,12 +2,12 @@
 //! folders OTTY gives it (spec 2026-11-23-accounts-apart-from-profiles,
 //! Decisions 5 and 8). The `auth.json` of each folder logs in with a
 //! ChatGPT login or an API key, as its `auth_mode` says; the part reads it
-//! with every key replaced by a handle.
+//! as Codex does, and never logs or shows a key.
 //!
 //! A ChatGPT login is a subscription known by its account id, from
 //! `tokens.account_id` or the id token, so the account keeps its id after
 //! Codex renews the tokens. The id token, a JWT, also names the email and
-//! the plan (`chatgpt_plan_type`); OTTY gives the plugin only its claims.
+//! the plan (`chatgpt_plan_type`); the part decodes only its claims.
 //! An API key tells nothing of its account: it is known by its
 //! fingerprint. One account found in two folders is one account with two
 //! places. A login Codex sends to a gateway (`base_url.rs`) is for the
@@ -20,7 +20,7 @@
 use otty_plugin_sdk::agents::{
     Account, AccountKind, Found, LoginFolder, ProviderRef,
 };
-use otty_plugin_sdk::{Key, Need};
+use otty_plugin_sdk::{Need, keys};
 
 use crate::auth_file::AuthFile;
 use crate::base_url::{CodexConfig, OPENAI};
@@ -45,8 +45,8 @@ impl ChatgptLogin {
         &self.account_id
     }
 
-    /// The handle of the access token.
-    pub(crate) fn token(&self) -> Option<&Key> {
+    /// The access token.
+    pub(crate) fn token(&self) -> Option<&str> {
         self.auth.access_token()
     }
 
@@ -78,8 +78,8 @@ pub(crate) struct KeyLogin {
 }
 
 impl KeyLogin {
-    /// The handle of the key.
-    pub(crate) fn key(&self) -> Option<&Key> {
+    /// The key.
+    pub(crate) fn key(&self) -> Option<&str> {
         self.auth.api_key()
     }
 
@@ -95,7 +95,7 @@ impl KeyLogin {
     }
 
     /// The key shown by the end of its fingerprint, such as
-    /// `key ••••a1f3`: the key itself is never read.
+    /// `key ••••a1f3`: the key itself is never shown.
     fn name(&self) -> String {
         format!("key ••••{}", last_four(&self.fingerprint))
     }
@@ -247,8 +247,8 @@ fn key_login(auth: AuthFile, config: &CodexConfig) -> Option<KeyLogin> {
     }
 
     let key = auth.api_key()?;
-    let fingerprint = key.fingerprint().ok()?;
-    let is_admin = key.has_prefix(ADMIN_PREFIX).unwrap_or(false);
+    let fingerprint = keys::fingerprint(key);
+    let is_admin = key.starts_with(ADMIN_PREFIX);
 
     Some(KeyLogin {
         auth,
@@ -305,7 +305,7 @@ mod tests {
         let folders: Vec<LoginFolder> =
             names.iter().map(|name| codex_folder(host, name)).collect();
 
-        host.as_provider_in(PROVIDER, &folders, || accounts(&folders))
+        host.as_provider(PROVIDER, || accounts(&folders))
     }
 
     /// The one account the part finds in the Codex profile folder `name`.
@@ -316,12 +316,9 @@ mod tests {
         found.remove(0)
     }
 
-    /// The fingerprint the host gives the made-up key `value`.
-    fn fingerprint_of(host: &TestHost, value: &str) -> String {
-        let key = host.key(value);
-
-        host.as_provider(PROVIDER, || key.fingerprint())
-            .expect("a fingerprint")
+    /// The fingerprint of the made-up key `value`.
+    fn fingerprint_of(value: &str) -> String {
+        keys::fingerprint(value)
     }
 
     /// Spec 2026-11-23-accounts-apart-from-profiles, Decision 8: a ChatGPT
@@ -383,7 +380,7 @@ mod tests {
     #[test]
     fn an_api_key_is_a_key_named_by_its_fingerprint() {
         let host = host();
-        let fingerprint = fingerprint_of(&host, "sk-made-up-key");
+        let fingerprint = fingerprint_of("sk-made-up-key");
         let end = last_four(&fingerprint);
 
         let found = found_in(&host, &[".codex-work", ".codex-nomode"]);
@@ -516,9 +513,7 @@ mod tests {
         let own = own_folder(&host, "6f0c1e2a", ".codex-plus");
 
         let found =
-            host.as_provider_in(PROVIDER, std::slice::from_ref(&own), || {
-                accounts(std::slice::from_ref(&own))
-            });
+            host.as_provider(PROVIDER, || accounts(std::slice::from_ref(&own)));
 
         assert_eq!(found.accounts.len(), 1, "{found:?}");
         assert_eq!(found.accounts[0].name, "dev@example.com");
@@ -535,8 +530,7 @@ mod tests {
             own_folder(&host, "6f0c1e2a", ".codex-renewed"),
         ];
 
-        let found =
-            host.as_provider_in(PROVIDER, &folders, || accounts(&folders));
+        let found = host.as_provider(PROVIDER, || accounts(&folders));
 
         assert_eq!(found.accounts.len(), 1, "{found:?}");
         assert_eq!(found.accounts[0].found_in, folders);
@@ -550,8 +544,7 @@ mod tests {
         let folder = path(&host, ".codex-plus");
         let folders = [LoginFolder::Profile(("opencode".to_string(), folder))];
 
-        let found =
-            host.as_provider_in(PROVIDER, &folders, || accounts(&folders));
+        let found = host.as_provider(PROVIDER, || accounts(&folders));
 
         assert!(found.accounts.is_empty());
     }

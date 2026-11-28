@@ -101,7 +101,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        AGENT, BLOG_SESSION, TEN, as_part, as_provider_in, codex_folder, host,
+        AGENT, BLOG_SESSION, TEN, as_part, as_provider, codex_folder, host,
         path, profile,
     };
 
@@ -160,44 +160,6 @@ mod tests {
             panic!("not logged in: {status:?}");
         };
         assert_eq!(need.title, "Needs login");
-    }
-
-    /// Issue 01 of spec 2026-11-25-agents-review: OTTY starts only the
-    /// commands the `starts` rules of a part declare, so every command
-    /// each part returns is declared: the sessions and the logins of the
-    /// agent part, and the logins of the provider part.
-    #[test]
-    fn every_command_the_parts_return_is_declared() {
-        let host = host();
-        let work = "/home/user/.codex-work";
-
-        let agent_commands = [
-            OpenAi::launch(&default_profile(), None),
-            OpenAi::launch(&default_profile(), Some(ID)),
-            OpenAi::launch(&added_profile(), None),
-            OpenAi::launch(&added_profile(), Some(ID)),
-            start_command(&default_profile(), vec!["login".to_string()]),
-            start_command(&added_profile(), vec!["login".to_string()]),
-            crate::needs::codex_login_in(work),
-        ];
-        let provider_commands = [
-            <OpenAi as otty_plugin_sdk::agents::Provider>::log_in(
-                crate::testing::PROVIDER,
-                work,
-            )
-            .expect("a login"),
-            crate::needs::codex_login_in(work),
-        ];
-
-        for command in &agent_commands {
-            let checked = host.check_agent_start(AGENT, command);
-            assert_eq!(checked, Ok(()), "{command:?}");
-        }
-        for command in &provider_commands {
-            let checked =
-                host.check_provider_start(crate::testing::PROVIDER, command);
-            assert_eq!(checked, Ok(()), "{command:?}");
-        }
     }
 
     #[test]
@@ -288,7 +250,7 @@ mod tests {
         let profile = profile(&host, ".codex-expired", true);
 
         let status = as_part(&host, || OpenAi::detect(&profile));
-        let account = as_provider_in(&host, ".codex-expired", || {
+        let account = as_provider(&host, || {
             crate::accounts::accounts(&[codex_folder(&host, ".codex-expired")])
         });
 

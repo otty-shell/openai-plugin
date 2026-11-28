@@ -4,16 +4,15 @@
 //! and its `exp` claim says when it expires. CodexBar reads it the same
 //! way (`expirationFromJWT` in
 //! <https://github.com/steipete/CodexBar/blob/main/Sources/CodexBarCore/Providers/Codex/CodexOAuth/CodexOAuthCredentials.swift>,
-//! MIT licence). The plugin never sees the token: OTTY gives it the claims
-//! of the token's handle.
+//! MIT licence).
 
-use otty_plugin_sdk::{Key, clock};
+use otty_plugin_sdk::{clock, keys};
 use serde_json::Value;
 
-/// Whether `token` expired, as its claims say. A token that says nothing,
-/// or that is not at its place, is not taken as expired.
-pub(crate) fn has_expired(token: &Key) -> bool {
-    let claims = token.jwt_claims().ok().flatten();
+/// Whether `token` expired, as its claims say. A token that says nothing
+/// is not taken as expired.
+pub(crate) fn has_expired(token: &str) -> bool {
+    let claims = keys::jwt_claims(token);
     let expires_at_ms = claims.as_deref().and_then(expires_at_ms);
 
     expires_at_ms.is_some_and(|expires_at_ms| expires_at_ms <= clock::now_ms())
@@ -32,19 +31,18 @@ pub(crate) fn expires_at_ms(claims: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use otty_plugin_sdk::test_host::TestHost;
-    use otty_plugin_sdk::{JsonField, KeyPlace};
 
     use super::*;
-    use crate::auth_file::ACCESS_TOKEN_FIELD;
+    use crate::auth_file::AuthFile;
     use crate::testing::{TEN, as_provider, host, path};
 
-    /// A handle to the access token of the login of the config folder
-    /// `name`, read at each use.
-    fn token_of(host: &TestHost, name: &str) -> Key {
-        host.key_at(&KeyPlace::JsonField(JsonField {
-            file: path(host, &format!("{name}/auth.json")),
-            pointer: ACCESS_TOKEN_FIELD.to_string(),
-        }))
+    /// The access token of the login of the config folder `name`.
+    fn token_of(host: &TestHost, name: &str) -> String {
+        let folder = path(host, name);
+
+        as_provider(host, || AuthFile::read(&folder))
+            .and_then(|auth| auth.access_token().map(String::from))
+            .expect("an access token")
     }
 
     #[test]
@@ -60,17 +58,11 @@ mod tests {
         let host = host().with_now_ms(TEN);
         let opaque = token_of(&host, ".codex");
         let fresh = token_of(&host, ".codex-plus");
-        let missing = token_of(&host, ".codex-empty");
 
-        let expired = as_provider(&host, || {
-            [
-                has_expired(&opaque),
-                has_expired(&fresh),
-                has_expired(&missing),
-            ]
-        });
+        let expired =
+            as_provider(&host, || [has_expired(&opaque), has_expired(&fresh)]);
 
-        assert_eq!(expired, [false, false, false]);
+        assert_eq!(expired, [false, false]);
     }
 
     #[test]

@@ -60,16 +60,6 @@ pub(crate) fn as_provider<R>(host: &TestHost, run: impl FnOnce() -> R) -> R {
     host.as_provider(PROVIDER, run)
 }
 
-/// Runs `run` as the part `openai` of `host` in a call given the config
-/// folder `name` as a login folder, as OTTY reads an account found there.
-pub(crate) fn as_provider_in<R>(
-    host: &TestHost,
-    name: &str,
-    run: impl FnOnce() -> R,
-) -> R {
-    host.as_provider_in(PROVIDER, &[codex_folder(host, name)], run)
-}
-
 /// The config folder `name` of `host` as OTTY gives it to the provider
 /// part: a profile folder of the agent part `codex`.
 pub(crate) fn codex_folder(host: &TestHost, name: &str) -> LoginFolder {

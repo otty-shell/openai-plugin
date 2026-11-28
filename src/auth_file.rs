@@ -1,24 +1,17 @@
-//! The login file of a Codex profile, `<config>/auth.json`. It holds keys,
-//! so the host gives it with every key replaced by a handle: the plugin
-//! learns whether a key is there and the claims of a token, never the key.
-//! The agent part reads it to tell whether a profile is logged in, the
-//! provider part to find the accounts of its folders.
+//! The login file of a Codex profile, `<config>/auth.json`. It holds the
+//! keys and tokens of the login, which the plugin reads as text, as Codex
+//! does. The agent part reads it to tell whether a profile is logged in,
+//! the provider part to find the accounts of its folders and to send
+//! their requests. A key is never logged or put in the text of a need.
 
-use otty_plugin_sdk::{JsonWithKeys, Key, files};
-use serde::{Deserialize, Deserializer};
-use serde_json::Value;
+use otty_plugin_sdk::{files, keys};
+use serde::Deserialize;
 
 /// The name of the login file in the config folder.
 const AUTH_FILE: &str = "auth.json";
 
-/// Where the access token of a ChatGPT login sits in the file, as the
-/// tests of the readers that use the token name it.
-#[cfg(test)]
-pub(crate) const ACCESS_TOKEN_FIELD: &str = "/tokens/access_token";
-
-/// Where the host put a key: `{"$key": n}`, the index of its handle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct KeyMarker(usize);
+/// The most bytes of `auth.json` the plugin reads.
+const AUTH_FILE_BYTES: u32 = 64 * 1024;
 
 /// The parts of `auth.json` that tell about the login.
 #[derive(Debug, Deserialize)]
@@ -26,12 +19,8 @@ struct AuthFields {
     /// How Codex logs in: `apikey` or `chatgpt`. Older files have none.
     auth_mode: Option<String>,
     /// The key of a login with an API key.
-    #[serde(
-        rename = "OPENAI_API_KEY",
-        default,
-        deserialize_with = "key_marker"
-    )]
-    api_key: Option<KeyMarker>,
+    #[serde(rename = "OPENAI_API_KEY", default)]
+    api_key: Option<String>,
     tokens: Option<Tokens>,
 }
 
@@ -40,12 +29,11 @@ struct AuthFields {
 struct Tokens {
     /// A JWT that tells who logged in: the email, the account and the
     /// plan. Only its claims are read.
-    #[serde(default, deserialize_with = "key_marker")]
-    id_token: Option<KeyMarker>,
-    #[serde(default, deserialize_with = "key_marker")]
-    access_token: Option<KeyMarker>,
-    /// The ChatGPT workspace of the login. It is no key, so the host
-    /// leaves it as it is.
+    #[serde(default)]
+    id_token: Option<String>,
+    #[serde(default)]
+    access_token: Option<String>,
+    /// The ChatGPT workspace of the login.
     account_id: Option<String>,
 }
 
@@ -89,18 +77,17 @@ struct ChatgptClaims {
 #[derive(Debug)]
 pub(crate) struct AuthFile {
     fields: AuthFields,
-    document: JsonWithKeys,
 }
 
 impl AuthFile {
     /// The login file of the profile in `folder`; `None` when it is
-    /// missing, broken, of another shape or not allowed.
+    /// missing, broken or of another shape.
     pub(crate) fn read(folder: &str) -> Option<Self> {
         let path = format!("{folder}/{AUTH_FILE}");
-        let document = files::json_with_keys(&path).ok()?;
-        let fields = serde_json::from_str(document.json()).ok()?;
+        let bytes = files::read(&path, AUTH_FILE_BYTES).ok()?;
+        let fields = serde_json::from_slice(&bytes).ok()?;
 
-        Some(Self { fields, document })
+        Some(Self { fields })
     }
 
     /// Whether the file holds an API key or the token of a ChatGPT login.
@@ -130,15 +117,14 @@ impl AuthFile {
         self.access_token().is_some()
     }
 
-    /// The handle of the API key, when the file holds one.
-    pub(crate) fn api_key(&self) -> Option<&Key> {
-        self.key(self.fields.api_key)
+    /// The API key, when the file holds one.
+    pub(crate) fn api_key(&self) -> Option<&str> {
+        filled(self.fields.api_key.as_deref())
     }
 
-    /// The handle of the access token of a ChatGPT login, when the file
-    /// holds one.
-    pub(crate) fn access_token(&self) -> Option<&Key> {
-        self.key(self.tokens().and_then(|tokens| tokens.access_token))
+    /// The access token of a ChatGPT login, when the file holds one.
+    pub(crate) fn access_token(&self) -> Option<&str> {
+        filled(self.tokens()?.access_token.as_deref())
     }
 
     /// The ChatGPT workspace the tokens name, when they name one.
@@ -159,10 +145,11 @@ impl AuthFile {
     /// What the id token tells of the login; nothing when there is no id
     /// token or it is not a JWT.
     pub(crate) fn id_claims(&self) -> IdClaims {
-        let token = self.key(self.tokens().and_then(|tokens| tokens.id_token));
+        let token =
+            filled(self.tokens().and_then(|tokens| tokens.id_token.as_deref()));
 
         token
-            .and_then(|token| token.jwt_claims().ok().flatten())
+            .and_then(keys::jwt_claims)
             .and_then(|claims| serde_json::from_str(&claims).ok())
             .unwrap_or_default()
     }
@@ -170,31 +157,6 @@ impl AuthFile {
     fn tokens(&self) -> Option<&Tokens> {
         self.fields.tokens.as_ref()
     }
-
-    /// The key that `marker` stands for, when it is there. The host finds
-    /// no key in a blank field, so a blank key is none.
-    fn key(&self, marker: Option<KeyMarker>) -> Option<&Key> {
-        let KeyMarker(index) = marker?;
-
-        self.document
-            .key(index)
-            .filter(|key| key.fingerprint().is_ok())
-    }
-}
-
-/// The marker of a key field: `{"$key": n}` where the host put a key;
-/// anything else, such as `null`, is no key.
-fn key_marker<'de, D>(deserializer: D) -> Result<Option<KeyMarker>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let value = Value::deserialize(deserializer)?;
-    let index = value
-        .get("$key")
-        .and_then(Value::as_u64)
-        .and_then(|index| usize::try_from(index).ok());
-
-    Ok(index.map(KeyMarker))
 }
 
 /// `text` when it is not blank.
@@ -207,28 +169,22 @@ mod tests {
     use super::*;
     use crate::testing::{ACCOUNT, as_part, host, path};
 
-    /// The issue's test host check: the plugin gets `auth.json` with every
-    /// token and key replaced by a handle, and reads the claims of the id
-    /// token through it.
+    /// The plugin reads `auth.json` itself and decodes the claims of the
+    /// id token.
     #[test]
-    fn the_plugin_never_gets_the_text_of_a_token() {
+    fn the_claims_of_the_id_token_are_read() {
         let host = host();
         let folder = path(&host, ".codex-plus");
 
         let auth = as_part(&host, || AuthFile::read(&folder)).expect("read");
-        let claims = as_part(&host, || auth.id_claims());
+        let claims = auth.id_claims();
 
-        let json = auth.document.json();
-        for secret in ["e30.", "made-up-refresh-token", "c2ln"] {
-            assert!(!json.contains(secret), "{secret} in {json}");
-        }
-        assert!(json.contains("\"$key\""), "{json}");
         assert_eq!(claims.email(), Some("dev@example.com"));
         assert_eq!(claims.plan_type(), Some("pro"));
     }
 
     #[test]
-    fn the_account_id_of_the_tokens_is_no_key_and_is_read_as_text() {
+    fn the_account_id_of_the_tokens_is_read() {
         let host = host();
         let folder = path(&host, ".codex-plus");
 
@@ -238,8 +194,8 @@ mod tests {
             auth.account_id(),
             Some("00000000-0000-4000-8000-0000000000c1")
         );
-        assert!(as_part(&host, || auth.has_access_token()));
-        assert!(!as_part(&host, || auth.has_api_key()));
+        assert!(auth.has_access_token());
+        assert!(!auth.has_api_key());
     }
 
     /// A file whose tokens name no workspace still names it in the id

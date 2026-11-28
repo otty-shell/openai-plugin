@@ -21,7 +21,6 @@
 //! `applyingSpendControlsMonthlyLimit` in
 //! <https://github.com/steipete/CodexBar/blob/main/Sources/CodexBarCore/Providers/Codex/CodexProviderDescriptor.swift>.
 
-use otty_plugin_sdk::Key;
 use otty_plugin_sdk::agents::{Credits, ReadError};
 use serde_json::Value;
 
@@ -45,7 +44,7 @@ pub(crate) struct WorkspaceAsk<'a> {
     /// The workspace of the login.
     pub(crate) account_id: &'a str,
     /// The login token, sent as the usage request sends it.
-    pub(crate) key: &'a Key,
+    pub(crate) key: &'a str,
 }
 
 /// The credits of the workspace, from the monthly usage of the user, else

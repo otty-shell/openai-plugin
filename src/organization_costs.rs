@@ -11,7 +11,6 @@
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use otty_plugin_sdk::Key;
 use otty_plugin_sdk::agents::{Bill, DayRange, ReadError};
 use otty_plugin_sdk::http::Request;
 use serde::Deserialize;
@@ -105,7 +104,7 @@ impl CostResult {
 /// of `days`. A refused key asks for a new one under the admin slot; an
 /// answer that is not a page of costs is unexpected. A day, or a cost, that can not be read
 /// is skipped.
-pub(crate) fn bill(key: &Key, days: &DayRange) -> Result<Bill, ReadError> {
+pub(crate) fn bill(key: &str, days: &DayRange) -> Result<Bill, ReadError> {
     let mut sums = DaySums::new(days)?;
     let start = utc_seconds(sums.first())?;
     let end = utc_seconds(next_day(sums.last())?)?;
@@ -114,7 +113,7 @@ pub(crate) fn bill(key: &Key, days: &DayRange) -> Result<Bill, ReadError> {
     for _ in 0..MAX_PAGES {
         let url = page_url(start, end, page.as_deref());
         let request = Request::get(&url)
-            .header_with_key("authorization", "Bearer ", key)
+            .header("authorization", &format!("Bearer {key}"))
             .header("accept", "application/json");
         let answer = json_answer(&request, COSTS_URL, || {
             ReadError::NeedsUser(needs::new_bill_key())
@@ -215,9 +214,9 @@ mod tests {
     }
 
     fn bill_of(host: &TestHost) -> Result<Bill, ReadError> {
-        let key = host.key(MADE_UP_KEY);
+        let key = MADE_UP_KEY;
 
-        host.as_provider("openai", || bill(&key, &days()))
+        host.as_provider("openai", || bill(key, &days()))
     }
 
     fn days_of(bill: &Bill) -> Vec<(&str, f64)> {

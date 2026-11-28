@@ -124,7 +124,7 @@ mod tests {
     fn account_in(host: &TestHost, name: &str) -> Account {
         let folders = [codex_folder(host, name)];
 
-        host.as_provider_in(PROVIDER, &folders, || {
+        host.as_provider(PROVIDER, || {
             OpenAi::accounts(PROVIDER, &folders).accounts
         })
         .pop()
@@ -133,7 +133,7 @@ mod tests {
 
     /// What `account` spent this month, read in a call given its folders.
     fn spend_of(host: &TestHost, account: &Account) -> Option<Money> {
-        host.as_provider_in(PROVIDER, &account.found_in, || key_spend(account))
+        host.as_provider(PROVIDER, || key_spend(account))
     }
 
     /// Owner, 2026-11-25: a key found in a Codex folder pays for that
@@ -171,9 +171,7 @@ mod tests {
         let key = account_in(&host, ".codex-spend-key");
 
         let numbers = host
-            .as_provider_in(PROVIDER, &key.found_in, || {
-                OpenAi::numbers(PROVIDER, &key, &[])
-            })
+            .as_provider(PROVIDER, || OpenAi::numbers(PROVIDER, &key, &[]))
             .expect("the numbers");
 
         let spent = numbers.spent_this_month.expect("the spend of the key");

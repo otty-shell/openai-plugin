@@ -12,9 +12,9 @@
 //! gateway's host, not for OpenAI: this part does not serve it, and its
 //! token never goes to `chatgpt.com`.
 
+use otty_plugin_sdk::Need;
 use otty_plugin_sdk::agents::ReadError;
 use otty_plugin_sdk::http::Request;
-use otty_plugin_sdk::{Key, Need};
 use serde_json::Value;
 
 use crate::individual_limit::individual_limit_in;
@@ -39,7 +39,7 @@ const USAGE_PATH: &str = "/wham/usage";
 /// [`ReadError::NeedsUser`] with `login_need`, what the user does to log
 /// in again where the token sits.
 pub(crate) fn chatgpt_limits(
-    key: &Key,
+    key: &str,
     account_id: &str,
     login_need: &Need,
 ) -> Result<Limits, ReadError> {
@@ -63,13 +63,9 @@ pub(crate) fn chatgpt_limits(
 
 /// A `GET` of `url` as the usage request sends it: the token of `key` and
 /// the workspace `account_id`, nothing more.
-pub(crate) fn usage_request<'key>(
-    url: &str,
-    key: &'key Key,
-    account_id: &str,
-) -> Request<'key> {
+pub(crate) fn usage_request(url: &str, key: &str, account_id: &str) -> Request {
     Request::get(url)
-        .header_with_key("authorization", "Bearer ", key)
+        .header("authorization", &format!("Bearer {key}"))
         .header("accept", "application/json")
         .header("chatgpt-account-id", account_id)
 }
@@ -236,10 +232,10 @@ mod tests {
 
     /// The limits the login with `token` reads of `host`.
     fn limits_with(host: &TestHost, token: &str) -> Result<Limits, ReadError> {
-        let key = host.key(token);
+        let key = token;
 
         host.as_provider("openai", || {
-            chatgpt_limits(&key, ACCOUNT, &login_need())
+            chatgpt_limits(key, ACCOUNT, &login_need())
         })
     }
 

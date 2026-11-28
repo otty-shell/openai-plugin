@@ -11,7 +11,6 @@
 //! With no token in the folder there is no login to ask about, and only
 //! the session files are read.
 
-use otty_plugin_sdk::Key;
 use otty_plugin_sdk::agents::ReadError;
 
 use crate::limits::Limits;
@@ -24,7 +23,7 @@ use crate::{app_server, session_limits};
 /// token is `token` when the folder holds one.
 pub(crate) fn read_codex_limits(
     folder: &str,
-    token: Option<&Key>,
+    token: Option<&str>,
 ) -> Result<Limits, ReadError> {
     let now = match token {
         None => Err(ReadError::Failed("no login in the folder".to_string())),
@@ -54,21 +53,21 @@ pub(crate) fn read_own_login_limits(folder: &str) -> Result<Limits, ReadError> {
 
 #[cfg(test)]
 mod tests {
+    use otty_plugin_sdk::NeedAction;
     use otty_plugin_sdk::test_host::TestHost;
-    use otty_plugin_sdk::{JsonField, KeyPlace, NeedAction};
 
     use super::*;
     use crate::app_server::APP_SERVER_ARGS;
-    use crate::auth_file::ACCESS_TOKEN_FIELD;
-    use crate::testing::{PROVIDER, TEN, codex_folder, host, path};
+    use crate::auth_file::AuthFile;
+    use crate::testing::{PROVIDER, TEN, host, path};
 
-    /// A handle to the access token of the login of the config folder
-    /// `name`, read at each use.
-    fn token_of(host: &TestHost, name: &str) -> Key {
-        host.key_at(&KeyPlace::JsonField(JsonField {
-            file: path(host, &format!("{name}/auth.json")),
-            pointer: ACCESS_TOKEN_FIELD.to_string(),
-        }))
+    /// The access token of the login of the config folder `name`, when it
+    /// holds one.
+    fn token_of(host: &TestHost, name: &str) -> Option<String> {
+        let folder = path(host, name);
+
+        host.as_provider(PROVIDER, || AuthFile::read(&folder))
+            .and_then(|auth| auth.access_token().map(String::from))
     }
 
     /// The limits Codex knows in the config folder `name`, read in a call
@@ -78,12 +77,11 @@ mod tests {
         name: &str,
         with_token: bool,
     ) -> Result<Limits, ReadError> {
-        let folders = [codex_folder(host, name)];
         let folder = path(host, name);
-        let token = with_token.then(|| token_of(host, name));
+        let token = with_token.then(|| token_of(host, name)).flatten();
 
-        host.as_provider_in(PROVIDER, &folders, || {
-            read_codex_limits(&folder, token.as_ref())
+        host.as_provider(PROVIDER, || {
+            read_codex_limits(&folder, token.as_deref())
         })
     }
 

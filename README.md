@@ -6,8 +6,10 @@ default config folder (`~/.codex`, or the one `CODEX_HOME` names; the
 user adds other folders, such as `~/.codex-work`, as profiles), tells
 whether each profile is logged in, lists the sessions of each profile,
 and reads the tokens of every answer, with its session and project, from
-the session files, plain or compressed. The plugin never sees a key or a
-token: OTTY hands it handles in their place.
+the session files, plain or compressed. Like every OTTY plugin it has
+full access to the computer; it reads the keys and tokens of `auth.json`
+as Codex does, sends them only to OpenAI, and never logs or shows
+them.
 
 Its provider part `openai` finds the OpenAI accounts itself, in the
 Codex profile folders OTTY gives it, and reads nothing outside them: the

@@ -2,7 +2,7 @@
 //! OTTY gives it (`accounts.rs`), the limits and credits of a ChatGPT
 //! account, and the bill of an OpenAI organization read with an admin key
 //! the part asks the user for. It reads only in the folders of the call,
-//! and gets every key as a handle.
+//! and sends a key only to OpenAI.
 //!
 //! The limits are read any way the part can (issue 29), only in the
 //! account's folders: from `chatgpt.com` with the token of the first of
@@ -218,12 +218,8 @@ fn no_numbers() -> AccountNumbers {
 
 #[cfg(test)]
 mod tests {
-    use otty_plugin_sdk::http::{self, Request};
     use otty_plugin_sdk::test_host::TestHost;
-    use otty_plugin_sdk::{
-        Command, GivenKey, HostError, JsonField, KeyPlace, Need, NeedAction,
-        files, keys,
-    };
+    use otty_plugin_sdk::{Command, GivenKey, Need, NeedAction};
 
     use super::*;
     use crate::app_server::APP_SERVER_ARGS;
@@ -257,10 +253,8 @@ mod tests {
         let folders: Vec<LoginFolder> =
             names.iter().map(|name| codex_folder(host, name)).collect();
 
-        host.as_provider_in(PROVIDER, &folders, || {
-            OpenAi::accounts(PROVIDER, &folders)
-        })
-        .accounts
+        host.as_provider(PROVIDER, || OpenAi::accounts(PROVIDER, &folders))
+            .accounts
     }
 
     /// The one account the part finds in the Codex profile folder `name`.
@@ -289,9 +283,7 @@ mod tests {
         host: &TestHost,
         account: &Account,
     ) -> Result<AccountNumbers, ReadError> {
-        host.as_provider_in(PROVIDER, &account.found_in, || {
-            OpenAi::numbers(PROVIDER, account, &[])
-        })
+        host.as_provider(PROVIDER, || OpenAi::numbers(PROVIDER, account, &[]))
     }
 
     /// The bill of `account` with the keys of `given`, read in a call
@@ -301,7 +293,7 @@ mod tests {
         account: &Account,
         given: &[GivenKey],
     ) -> Result<Bill, ReadError> {
-        host.as_provider_in(PROVIDER, &account.found_in, || {
+        host.as_provider(PROVIDER, || {
             OpenAi::read_bill(PROVIDER, account, given, &one_day())
         })
     }
@@ -397,11 +389,9 @@ mod tests {
     fn own_account_in(host: &TestHost, name: &str) -> Account {
         let folders = [own_folder(host, "a1", name)];
 
-        host.as_provider_in(PROVIDER, &folders, || {
-            OpenAi::accounts(PROVIDER, &folders)
-        })
-        .accounts
-        .remove(0)
+        host.as_provider(PROVIDER, || OpenAi::accounts(PROVIDER, &folders))
+            .accounts
+            .remove(0)
     }
 
     /// Issue 09 of spec 2026-11-23-accounts-apart-from-profiles, Decision
@@ -570,7 +560,7 @@ mod tests {
             br#"{"data": [], "has_more": false}"#,
         );
         let account = known_account(&host, &[".codex-empty"]);
-        let given = [GivenKey::new("admin", host.given_key(GIVEN_ADMIN))];
+        let given = [GivenKey::new("admin", GIVEN_ADMIN)];
 
         let bill = bill_of(&host, &account, &given);
 
@@ -615,7 +605,7 @@ mod tests {
             br#"{"data": [], "has_more": false}"#,
         );
         let account = account_in(&host, ".codex-admin");
-        let given = [GivenKey::new("admin", host.given_key(GIVEN_ADMIN))];
+        let given = [GivenKey::new("admin", GIVEN_ADMIN)];
 
         let bill = bill_of(&host, &account, &given);
 
@@ -634,7 +624,7 @@ mod tests {
         let host = host();
         host.answer("GET", COSTS_URL, 401, b"{}");
         let account = account_in(&host, ".codex-admin");
-        let given = [GivenKey::new("admin", host.given_key(GIVEN_ADMIN))];
+        let given = [GivenKey::new("admin", GIVEN_ADMIN)];
 
         let own = need_of(bill_of(&host, &account, &[]));
         let of_slot = need_of(bill_of(&host, &account, &given));
@@ -645,47 +635,5 @@ mod tests {
             };
             assert_eq!(ask.slot.as_deref(), Some(ADMIN_SLOT));
         }
-    }
-
-    /// Spec Decision 7: a key handle goes only into a request to a host
-    /// the part declares.
-    #[test]
-    fn the_part_may_call_no_other_host() {
-        let host = host();
-        let key = host.key(PLUS_TOKEN);
-
-        let sent = host.as_provider(PROVIDER, || {
-            let request = Request::get("https://api.deepseek.com/user/balance")
-                .header_with_key("authorization", "Bearer ", &key);
-            http::request(&request)
-        });
-
-        assert_eq!(sent, Err(HostError::NotAllowed("api.deepseek.com".into())));
-        assert!(host.requests().is_empty());
-    }
-
-    /// Spec Decision 7, "Applied by context": in a call given other
-    /// folders, the files and the key places of a Codex profile are
-    /// refused to the provider part.
-    #[test]
-    fn the_part_may_not_read_codex_files_outside_its_folders() {
-        let host = host();
-        let auth = path(&host, ".codex-plus/auth.json");
-        let folders = [codex_folder(&host, ".codex-team")];
-
-        let (read, opened) = host.as_provider_in(PROVIDER, &folders, || {
-            let read = files::read(&auth, 4096);
-            let opened = keys::open(&KeyPlace::JsonField(JsonField {
-                file: auth.clone(),
-                pointer: "/tokens/access_token".to_string(),
-            }));
-            (read, opened.map(|_| ()))
-        });
-
-        assert!(matches!(read, Err(HostError::NotAllowed(_))), "{read:?}");
-        assert!(
-            matches!(opened, Err(HostError::NotAllowed(_))),
-            "{opened:?}"
-        );
     }
 }

@@ -3,8 +3,8 @@
 
 use otty_plugin_sdk::Command;
 use otty_plugin_sdk::agents::{
-    Agent, Answers, Place, PlaceItem, PlaceKind, Profile, ProfilePlace,
-    ProfileStatus, ReadError, Session,
+    Agent, Place, PlaceItem, PlaceKind, Profile, ProfilePlace, ProfileStatus,
+    ReadError, Session, Spend,
 };
 
 use crate::glob::escaped;
@@ -58,11 +58,11 @@ impl Agent for OpenAi {
             .collect()
     }
 
-    fn read_answers(
+    fn read_spend(
         _profile: &Profile,
         item: &PlaceItem,
-    ) -> Result<Answers, ReadError> {
-        spend_file::read_profile_answers(&item.file.path)
+    ) -> Result<Spend, ReadError> {
+        spend_file::read_profile_spend(&item.file.path)
     }
 
     /// `codex` for a new session, `codex resume <id>` to continue one.
@@ -323,15 +323,12 @@ mod tests {
             .find(|item| item.file.path.ends_with("666677778888.jsonl"))
             .expect("the session file");
 
-        let answers = as_part(&host, || OpenAi::read_answers(&profile, item))
-            .expect("the answers");
+        let spend = as_part(&host, || OpenAi::read_spend(&profile, item))
+            .expect("the spend");
 
-        assert_eq!(answers.answers.len(), 1);
-        assert_eq!(answers.answers[0].provider, None);
-        assert_eq!(answers.answers[0].model.as_deref(), Some("qwen3-coder"));
-        assert_eq!(
-            answers.answers[0].project.as_deref(),
-            Some("/home/dev/work")
-        );
+        assert_eq!(spend.answers.len(), 1);
+        assert_eq!(spend.answers[0].provider, None);
+        assert_eq!(spend.answers[0].model.as_deref(), Some("qwen3-coder"));
+        assert_eq!(spend.answers[0].project.as_deref(), Some("/home/dev/work"));
     }
 }

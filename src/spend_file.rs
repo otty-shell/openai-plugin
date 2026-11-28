@@ -27,7 +27,7 @@
 //! tokens.
 
 use otty_plugin_sdk::agents::{
-    Answer, Answers, ProviderRef, ReadError, RecordCounts, TokenCount,
+    Answer, ProviderRef, ReadError, RecordCounts, Spend, TokenCount,
     answer_cost,
 };
 use otty_plugin_sdk::files;
@@ -198,7 +198,7 @@ impl SessionTokens {
     /// cost, so each answer is priced at the API price OTTY gives for its
     /// model and provider (spec 2026-11-23-accounts-apart-from-profiles,
     /// Decision 3).
-    pub(crate) fn into_answers(self) -> Answers {
+    pub(crate) fn into_spend(self) -> Spend {
         let provider = provider_of(self.model_provider.as_deref());
 
         let answers = self
@@ -222,7 +222,7 @@ impl SessionTokens {
             })
             .collect();
 
-        Answers {
+        Spend {
             answers,
             records: self.records,
         }
@@ -317,11 +317,11 @@ impl SessionTokens {
     }
 }
 
-/// The answers of the session file at `path`, each priced, with the
-/// records seen. Nothing ties an answer to the login that paid for it
+/// The spend of the session file at `path`: its answers, each priced,
+/// and the records seen. Nothing ties an answer to the login that paid for it
 /// (spec 2026-11-23-accounts-apart-from-profiles, Decision 1).
-pub(crate) fn read_profile_answers(path: &str) -> Result<Answers, ReadError> {
-    Ok(read_session(path)?.into_answers())
+pub(crate) fn read_profile_spend(path: &str) -> Result<Spend, ReadError> {
+    Ok(read_session(path)?.into_spend())
 }
 
 /// What the lines of the session file at `path` tell.
@@ -470,7 +470,7 @@ mod tests {
 
     /// The answers of a file of `lines`, as the host hands them out: only
     /// the lines with a marker.
-    fn spend_of(lines: &[&str]) -> Answers {
+    fn spend_of(lines: &[&str]) -> Spend {
         let mut session = SessionTokens::default();
         for line in lines {
             let line = line.as_bytes();
@@ -479,10 +479,10 @@ mod tests {
             }
         }
 
-        session.into_answers()
+        session.into_spend()
     }
 
-    fn tokens_of(spend: &Answers) -> Vec<TokenCount> {
+    fn tokens_of(spend: &Spend) -> Vec<TokenCount> {
         spend.answers.iter().map(|answer| answer.tokens).collect()
     }
 
@@ -505,11 +505,11 @@ mod tests {
         )
     }
 
-    fn fixture_answers(relative: &str) -> Result<Answers, ReadError> {
+    fn fixture_spend(relative: &str) -> Result<Spend, ReadError> {
         let host = host();
         let file = path(&host, relative);
 
-        as_part(&host, || read_profile_answers(&file))
+        as_part(&host, || read_profile_spend(&file))
     }
 
     /// Spec 2026-11-23-accounts-apart-from-profiles, Decision 3: Codex
@@ -626,10 +626,10 @@ mod tests {
 
     #[test]
     fn a_compressed_file_is_read() {
-        let spend = fixture_answers(&format!(
+        let spend = fixture_spend(&format!(
             ".codex/sessions/2026/11/15/rollout-2026-11-15T09-00-00-{BLOG_SESSION}.jsonl.zst"
         ))
-        .expect("the answers");
+        .expect("the spend");
 
         assert_eq!(
             tokens_of(&spend),
@@ -644,10 +644,10 @@ mod tests {
     /// the same identities, as its plain copy.
     #[test]
     fn a_compressed_file_gives_what_its_plain_copy_gives() {
-        let compressed = fixture_answers(&format!(
+        let compressed = fixture_spend(&format!(
             ".codex/sessions/2026/11/15/rollout-2026-11-15T09-00-00-{BLOG_SESSION}.jsonl.zst"
         ));
-        let plain = fixture_answers(&format!(
+        let plain = fixture_spend(&format!(
             ".codex/archived_sessions/rollout-2026-11-15T09-00-00-{BLOG_SESSION}.jsonl"
         ));
 
@@ -662,8 +662,8 @@ mod tests {
             ".codex/sessions/2026/11/16/rollout-2026-11-16T10-00-00-019a8f3e-7c2d-7b41-9e5a-3c4d5e6f7a8b.jsonl",
         );
 
-        let spend = as_part(&host, || read_profile_answers(&file))
-            .expect("the answers");
+        let spend =
+            as_part(&host, || read_profile_spend(&file)).expect("the spend");
 
         let reasoning: Vec<u64> = spend
             .answers
@@ -820,7 +820,7 @@ mod tests {
 
     #[test]
     fn a_file_that_can_not_be_opened_gives_no_answers() {
-        let spend = fixture_answers(".codex/sessions/rollout-gone.jsonl");
+        let spend = fixture_spend(".codex/sessions/rollout-gone.jsonl");
 
         assert!(matches!(
             spend,

@@ -4,7 +4,7 @@
 [plugin]
 id = "openai"
 name = "OpenAI"
-version = "0.0.4"
+version = "0.0.5"
 description = "Codex, ChatGPT and OpenAI accounts in OTTY."
 repository = "https://github.com/otty-shell/openai-plugin"
 license = "Apache-2.0"
@@ -29,11 +29,11 @@ folder_env = "CODEX_HOME"
 command = ["sh", "-c", "curl -fsSL https://chatgpt.com/codex/install.sh | sh"]
 page = "https://github.com/openai/codex"
 
-# The accounts of OpenAI and their numbers. The part finds its accounts
+# The accounts of OpenAI and their usage. The part finds its accounts
 # itself in the Codex profiles OTTY gives it (`logins` below): a ChatGPT
 # login of `auth.json` is a subscription, known by its account id, and an
 # API key is a key, known by its fingerprint. A login behind a gateway is
-# for the gateway's host and is no OpenAI account. The numbers are the
+# for the gateway's host and is no OpenAI account. The usage is the
 # limits and credits of a ChatGPT login, read from `chatgpt.com` with its
 # token, else what Codex knows of them in a folder the account was found
 # in (`codex app-server`, or the limits Codex writes in its session
@@ -51,7 +51,7 @@ plan_usage_page = "https://chatgpt.com/codex/settings/usage"
 # The Codex profiles whose logins the part reads to find its accounts.
 # OTTY gives the part the folders of those profiles, wherever they are,
 # when it asks for the accounts, and the folders of an account when it
-# reads its numbers. `codex app-server` and `codex login` get `CODEX_HOME`
+# reads its usage. `codex app-server` and `codex login` get `CODEX_HOME`
 # set to one of those folders.
 #
 # `log_in` offers Add account → "Log in with Codex": OTTY makes a folder

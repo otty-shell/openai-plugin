@@ -10,7 +10,7 @@
 //! its earlier answers for the new one too. Only this computer's sessions
 //! of Codex count, not what other programs spent through the same key.
 //! The answers are read the way the agent part reads them
-//! (`spend_file.rs`) and priced at the price OTTY gives during `numbers`.
+//! (`spend_file.rs`) and priced at the price OTTY gives during `read_usage`.
 
 use otty_plugin_sdk::agents::{
     Account, AccountKind, LoginFolder, Money, MonthSpend, ProviderRef,
@@ -21,7 +21,7 @@ use crate::accounts::{CODEX, FolderLogin};
 use crate::base_url::OPENAI;
 use crate::glob::escaped;
 use crate::sessions::session_file_globs;
-use crate::spend_file::read_profile_answers;
+use crate::spend_file::read_profile_spend;
 
 /// What the Codex sessions of the profile folders the API key `account`
 /// logs in with now spent this month at API prices, in US dollars by
@@ -75,10 +75,10 @@ fn add_folder(month: &mut MonthSpend, folder: &str) {
             if file.changed_ms < month.since_ms() {
                 continue;
             }
-            let Ok(answers) = read_profile_answers(&file.path) else {
+            let Ok(spend) = read_profile_spend(&file.path) else {
                 continue;
             };
-            for answer in &answers.answers {
+            for answer in &spend.answers {
                 if answer.provider.as_ref() == Some(&openai) {
                     month.add(answer);
                 }
@@ -164,17 +164,17 @@ mod tests {
         assert_eq!(spent.currency, "USD");
     }
 
-    /// The numbers of a key carry its spend; nothing is sent for it.
+    /// The usage of a key carries its spend; nothing is sent for it.
     #[test]
-    fn the_numbers_of_a_key_carry_its_spend() {
+    fn the_usage_of_a_key_carries_its_spend() {
         let host = priced_host_at(NOV_20_NOON);
         let key = account_in(&host, ".codex-spend-key");
 
-        let numbers = host
-            .as_provider(PROVIDER, || OpenAi::numbers(PROVIDER, &key, &[]))
-            .expect("the numbers");
+        let usage = host
+            .as_provider(PROVIDER, || OpenAi::read_usage(PROVIDER, &key, &[]))
+            .expect("the usage");
 
-        let spent = numbers.spent_this_month.expect("the spend of the key");
+        let spent = usage.spent_this_month.expect("the spend of the key");
         assert_eq!(spent.by_kind.map(|cost| cost.total), Some(1_800));
         assert!(host.requests().is_empty(), "nothing is sent for a key");
     }

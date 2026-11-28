@@ -20,7 +20,7 @@
 //! with two places (`accounts.rs`). A login behind a gateway is no OpenAI
 //! account. Add account → "Log in with Codex" runs `codex login` with
 //! `CODEX_HOME` set to OTTY's own folder, and the part reads that folder
-//! as a Codex profile folder. It reads the numbers any way it can (issue 29), only in the
+//! as a Codex profile folder. It reads the usage any way it can (issue 29), only in the
 //! account's folders: the limits and credits of a ChatGPT login from
 //! `chatgpt.com` with its token, else the limits Codex tells there
 //! (`codex app-server` and the records of its session files), and the

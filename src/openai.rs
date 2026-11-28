@@ -19,7 +19,7 @@
 //! again" (Decision 9).
 
 use otty_plugin_sdk::agents::{
-    Account, AccountKind, AccountNumbers, Bill, DayRange, Found, LoginFolder,
+    Account, AccountKind, AccountUsage, Bill, DayRange, Found, LoginFolder,
     Provider, ReadError,
 };
 use otty_plugin_sdk::{Command, GivenKey, Need, given_key};
@@ -49,15 +49,15 @@ impl Provider for OpenAi {
     /// in that folder. OpenAI tells nothing of the money of one API key,
     /// so for a key the part counts what the Codex sessions of its folders
     /// spent this month at API prices (issue 22), and sends nothing.
-    fn numbers(
+    fn read_usage(
         _provider: &str,
         account: &Account,
         _given: &[GivenKey],
-    ) -> Result<AccountNumbers, ReadError> {
+    ) -> Result<AccountUsage, ReadError> {
         if account.kind != AccountKind::Subscription {
-            return Ok(AccountNumbers {
+            return Ok(AccountUsage {
                 spent_this_month: key_spend(account),
-                ..no_numbers()
+                ..no_usage()
             });
         }
 
@@ -71,7 +71,7 @@ impl Provider for OpenAi {
         if let Some((folder, _)) = own_login
             && let Ok(limits) = read_own_login_limits(folder)
         {
-            return Ok(limits.into_numbers());
+            return Ok(limits.into_usage());
         }
 
         let server = logins.iter().find_map(|(folder, login)| {
@@ -105,11 +105,11 @@ impl Provider for OpenAi {
             },
             None => match codex_limits(&profile_folders, &profile_logins) {
                 Some(Ok(limits)) => Ok(limits),
-                _ => return Ok(no_numbers()),
+                _ => return Ok(no_usage()),
             },
         };
 
-        limits.map(Limits::into_numbers)
+        limits.map(Limits::into_usage)
     }
 
     /// The costs of the organization over `days`, read with an admin
@@ -201,10 +201,10 @@ fn own_admin_key(account: &Account) -> Option<KeyLogin> {
     })
 }
 
-/// Numbers with nothing in them: what the part answers when it has no way
+/// Usage with nothing in it: what the part answers when it has no way
 /// to read the account.
-fn no_numbers() -> AccountNumbers {
-    AccountNumbers {
+fn no_usage() -> AccountUsage {
+    AccountUsage {
         windows: Vec::new(),
         credits: None,
         extra_usage: None,
@@ -278,12 +278,14 @@ mod tests {
         }
     }
 
-    /// The numbers of `account`, read in a call given its folders.
-    fn numbers_of(
+    /// The usage of `account`, read in a call given its folders.
+    fn usage_of(
         host: &TestHost,
         account: &Account,
-    ) -> Result<AccountNumbers, ReadError> {
-        host.as_provider(PROVIDER, || OpenAi::numbers(PROVIDER, account, &[]))
+    ) -> Result<AccountUsage, ReadError> {
+        host.as_provider(PROVIDER, || {
+            OpenAi::read_usage(PROVIDER, account, &[])
+        })
     }
 
     /// The bill of `account` with the keys of `given`, read in a call
@@ -310,16 +312,16 @@ mod tests {
     /// reads the token of `auth.json` in the account's folder itself and
     /// asks ChatGPT with it, naming the account.
     #[test]
-    fn numbers_of_an_account_read_with_the_token_of_its_folder() {
+    fn usage_of_an_account_read_with_the_token_of_its_folder() {
         let host = host().with_now_ms(TEN);
         host.answer("GET", USAGE_URL, 200, USAGE_ANSWER);
         let account = account_in(&host, ".codex-renewed");
 
-        let numbers = numbers_of(&host, &account).expect("the numbers");
+        let usage = usage_of(&host, &account).expect("the usage");
 
-        assert_eq!(numbers.windows.len(), 1);
-        assert_eq!(numbers.windows[0].percent_used, 42.0);
-        assert_eq!(numbers.plan.as_deref(), Some("Pro 200"));
+        assert_eq!(usage.windows.len(), 1);
+        assert_eq!(usage.windows[0].percent_used, 42.0);
+        assert_eq!(usage.plan.as_deref(), Some("Pro 200"));
         let requests = host.requests();
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].header("chatgpt-account-id"), Some(ACCOUNT));
@@ -336,7 +338,7 @@ mod tests {
         host.answer("GET", USAGE_URL, 200, USAGE_ANSWER);
         let accounts = accounts_in(&host, &[".codex-plus", ".codex-renewed"]);
 
-        numbers_of(&host, &accounts[0]).expect("the numbers");
+        usage_of(&host, &accounts[0]).expect("the usage");
 
         assert_eq!(
             host.requests()[0].header("authorization"),
@@ -354,7 +356,7 @@ mod tests {
         let account = account_in(&host, ".codex-renewed");
         let folder = path(&host, ".codex-renewed");
 
-        let need = need_of(numbers_of(&host, &account));
+        let need = need_of(usage_of(&host, &account));
 
         assert_eq!(need.id, "login-expired");
         let NeedAction::Run(command) = need.action else {
@@ -412,10 +414,10 @@ mod tests {
         );
         let account = own_account_in(&host, ".codex-expired");
 
-        let numbers = numbers_of(&host, &account).expect("the numbers");
+        let usage = usage_of(&host, &account).expect("the usage");
 
         assert_eq!(account.needs, []);
-        assert_eq!(numbers.windows[0].percent_used, 42.0);
+        assert_eq!(usage.windows[0].percent_used, 42.0);
         assert!(host.requests().is_empty(), "nothing is sent");
         assert_eq!(
             host.started()[0].env(),
@@ -431,9 +433,9 @@ mod tests {
         host.answer("GET", USAGE_URL, 500, b"{}");
         let account = own_account_in(&host, ".codex-limits");
 
-        let numbers = numbers_of(&host, &account);
+        let usage = usage_of(&host, &account);
 
-        assert!(numbers.is_err(), "{numbers:?}");
+        assert!(usage.is_err(), "{usage:?}");
     }
 
     /// Issue 09, Decision 9: OpenAI refused the token of OTTY's own login
@@ -446,7 +448,7 @@ mod tests {
         let account = own_account_in(&host, ".codex-renewed");
         let folder = path(&host, ".codex-renewed");
 
-        let need = need_of(numbers_of(&host, &account));
+        let need = need_of(usage_of(&host, &account));
 
         assert_eq!(need.id, "log-in-again");
         assert_eq!(
@@ -464,10 +466,10 @@ mod tests {
         host.answer("GET", USAGE_URL, 500, b"{}");
         let account = account_in(&host, ".codex-limits");
 
-        let numbers = numbers_of(&host, &account).expect("the numbers");
+        let usage = usage_of(&host, &account).expect("the usage");
 
-        assert_eq!(numbers.plan.as_deref(), Some("Plus"));
-        assert!(numbers.recorded_at_ms.is_some());
+        assert_eq!(usage.plan.as_deref(), Some("Plus"));
+        assert!(usage.recorded_at_ms.is_some());
     }
 
     /// Issue 29: the login is gone from the account's folders since it
@@ -479,9 +481,9 @@ mod tests {
         host.answer_talk("codex", &APP_SERVER_ARGS, &[]);
         let account = known_account(&host, &[".codex-empty"]);
 
-        let numbers = numbers_of(&host, &account);
+        let usage = usage_of(&host, &account);
 
-        assert_eq!(numbers, Ok(no_numbers()));
+        assert_eq!(usage, Ok(no_usage()));
         assert!(host.requests().is_empty());
         assert!(host.started().is_empty());
     }
@@ -493,14 +495,14 @@ mod tests {
         let host = host();
         let account = known_account(&host, &[".codex-team"]);
 
-        let numbers = numbers_of(&host, &account);
+        let usage = usage_of(&host, &account);
 
-        assert_eq!(numbers, Ok(no_numbers()));
+        assert_eq!(usage, Ok(no_usage()));
         assert!(host.requests().is_empty());
         assert!(host.started().is_empty());
     }
 
-    /// Issue 22: an API key has no numbers of OpenAI's but its spend this
+    /// Issue 22: an API key has no usage of OpenAI's but its spend this
     /// month by its sessions served by OpenAI, nothing for a folder whose
     /// sessions a local model served, and nothing is sent.
     #[test]
@@ -508,15 +510,15 @@ mod tests {
         let host = host();
         let account = account_in(&host, ".codex-work");
 
-        let numbers = numbers_of(&host, &account).expect("the numbers");
+        let usage = usage_of(&host, &account).expect("the usage");
 
-        let spent = numbers.spent_this_month.clone().expect("the spend");
+        let spent = usage.spent_this_month.clone().expect("the spend");
         assert_eq!(spent.by_kind.map(|cost| cost.total), Some(0));
         assert_eq!(
-            numbers,
-            AccountNumbers {
+            usage,
+            AccountUsage {
                 spent_this_month: Some(spent),
-                ..no_numbers()
+                ..no_usage()
             }
         );
         assert!(host.requests().is_empty());

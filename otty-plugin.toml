@@ -4,7 +4,7 @@
 [plugin]
 id = "openai"
 name = "OpenAI"
-version = "0.0.1"
+version = "0.1.0"
 description = "Codex, ChatGPT and OpenAI accounts in OTTY."
 repository = "https://github.com/otty-shell/openai-plugin"
 license = "Apache-2.0"

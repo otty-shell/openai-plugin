@@ -83,10 +83,9 @@ cargo --config 'patch."https://github.com/otty-shell/otty".otty-plugin-sdk.path=
 
 ## Install
 
-In OTTY, open Plugins mode, press **Add plugin…**, paste
-`https://github.com/otty-shell/openai-plugin`, then **Next** and
-**Install**. OTTY installs the newest release it can run and offers the
-later ones as updates.
+In OTTY, open Plugins mode, press **Add plugin…** and pick OpenAI in the
+catalog. OTTY installs the newest version it can run and offers the later
+ones as updates.
 
 To try a build that is not released, put the component as `openai.wasm`
 in a folder with `otty-plugin.toml` and the icons (`codex.svg` and
@@ -96,16 +95,7 @@ plugin's row.
 
 ## Release
 
-Set the same `version` in `otty-plugin.toml` and `Cargo.toml`, commit,
-and push the tag `v<version>`:
-
-```sh
-git tag v0.0.1
-git push origin v0.0.1
-```
-
-The workflow `.github/workflows/release.yml` checks that the tag equals
-`version` of `otty-plugin.toml`, runs the tests, builds the plugin for
-`wasm32-wasip2` and attaches to the GitHub release of the tag the files
-OTTY installs: `otty-plugin.toml`, `openai.wasm` and the icons. OTTY
-refuses a release whose manifest names another version than its tag.
+Set the same `version` in `otty-plugin.toml` and `Cargo.toml`, commit and
+push, then add the version with its commit to `plugins/openai.toml` of
+the registry, [otty-shell/plugins](https://github.com/otty-shell/plugins).
+The registry builds the files from that commit and publishes them.

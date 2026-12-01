@@ -374,7 +374,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "otty-plugin-manifest"
 version = "0.1.0"
-source = "git+https://github.com/otty-shell/otty?branch=agents#4cd5e1a62cc882f095a8b6acfce8378607ba4dbb"
+source = "git+https://github.com/otty-shell/otty?branch=main#d955e914a63be45eafa77ebac1f4c09ecb09f119"
 dependencies = [
  "semver",
  "serde",
@@ -397,7 +397,7 @@ dependencies = [
 [[package]]
 name = "otty-plugin-operations"
 version = "0.1.0"
-source = "git+https://github.com/otty-shell/otty?branch=agents#4cd5e1a62cc882f095a8b6acfce8378607ba4dbb"
+source = "git+https://github.com/otty-shell/otty?branch=main#d955e914a63be45eafa77ebac1f4c09ecb09f119"
 dependencies = [
  "globset",
  "log",
@@ -410,7 +410,7 @@ dependencies = [
 [[package]]
 name = "otty-plugin-sdk"
 version = "0.1.0"
-source = "git+https://github.com/otty-shell/otty?branch=agents#4cd5e1a62cc882f095a8b6acfce8378607ba4dbb"
+source = "git+https://github.com/otty-shell/otty?branch=main#d955e914a63be45eafa77ebac1f4c09ecb09f119"
 dependencies = [
  "base64",
  "otty-plugin-manifest",

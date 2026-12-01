@@ -12,9 +12,9 @@ rust-version = "1.96.0"
 crate-type = ["cdylib"]
 
 [dependencies]
-# The SDK comes from the `agents` branch of OTTY until OTTY tags a release
+# The SDK comes from the `main` branch of OTTY until OTTY tags a release
 # with it.
-otty-plugin-sdk = { git = "https://github.com/otty-shell/otty", branch = "agents" }
+otty-plugin-sdk = { git = "https://github.com/otty-shell/otty", branch = "main" }
 # The times of the session records, RFC 3339 text; the version and features
 # of OTTY's lock (no time zone database is needed).
 jiff = { version = "0.2.17", default-features = false, features = ["std"] }

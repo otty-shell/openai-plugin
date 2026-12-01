@@ -1,0 +1,6 @@
+# The exact Rust the OTTY registry builds this plugin with: a newer Rust
+# can change the `.wasm`, so the version moves only on purpose.
+[toolchain]
+channel = "1.96"
+profile = "minimal"
+targets = ["wasm32-wasip2"]
